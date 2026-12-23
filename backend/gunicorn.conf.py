@@ -1,4 +1,4 @@
-"""How the hosted server runs. Gunicorn reads this file when started in this folder."""
+"""How the app runs as one server. Gunicorn reads this file when started in this folder."""
 
 import os
 

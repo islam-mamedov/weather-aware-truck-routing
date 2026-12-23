@@ -37,7 +37,7 @@ brief was settled.
 | Weather  | Open-Meteo forecast API (decisions 2 and 8)               |
 | Routing  | TomTom Routing API v1, truck mode (decisions 11 and 12)   |
 | Checks   | ruff + pytest (backend); oxlint, prettier, tsc and vitest |
-| Hosting  | Render, one web service: gunicorn + WhiteNoise            |
+| Hosting  | Vercel: the page from its CDN, Django as a function       |
 
 The API is stateless: no database, sessions or accounts.
 
@@ -67,36 +67,41 @@ npm run dev
 
 ## Hosting
 
-The hosted app is one [Render](https://render.com) web service on the free
-plan. It runs Django under gunicorn, and Django also serves the built page
-(WhiteNoise), so the page and the API share one address and need no
-cross-origin setup.
+The hosted app is one [Vercel](https://vercel.com) project on the free plan,
+deployed from this repository. `vercel.json` describes its two parts, which
+share one address:
 
-| File                       | What it does                                         |
-| -------------------------- | ---------------------------------------------------- |
-| `render.yaml`              | describes the service to Render (a "Blueprint")      |
-| `build.sh`                 | installs the backend, builds the page, compresses it |
-| `backend/gunicorn.conf.py` | how the server runs: one process, eight threads      |
+| Part   | Folder      | Served as                                      |
+| ------ | ----------- | ---------------------------------------------- |
+| `page` | `frontend/` | the built page, from Vercel's CDN              |
+| `api`  | `backend/`  | Django, as a Python function, for `/api/` only |
 
-To deploy a copy: in Render choose New, then Blueprint, pick this repository,
-and enter the TomTom key when asked. Every push to `main` deploys again.
+Requests under `/api/` reach Django with their path unchanged; every other
+request gets the page. Because both are on one address, no cross-origin setup
+is needed. Every push to `main` deploys again.
 
-| Variable             | Value when hosted | Purpose                                            |
-| -------------------- | ----------------- | -------------------------------------------------- |
-| `TOMTOM_API_KEY`     | entered by hand   | routing and place search; never in the repository  |
-| `DJANGO_SECRET_KEY`  | generated         | required by Django                                 |
-| `DJANGO_HTTPS`       | `true`            | tells browsers to keep using HTTPS                 |
-| `DJANGO_NUM_PROXIES` | `1`               | request limits count the real caller (decision 24) |
-| `PYTHON_VERSION`     | `3.12.13`         | the build's Python                                 |
-| `NODE_VERSION`       | `22`              | the build's Node, for the page                     |
+To deploy a copy: import the repository in Vercel, add these variables, and
+deploy.
 
-Render adds `RENDER_EXTERNAL_HOSTNAME`, which the settings accept as the
-service's host name; any other host needs `DJANGO_ALLOWED_HOSTS`.
+| Variable               | Value                | Purpose                                            |
+| ---------------------- | -------------------- | -------------------------------------------------- |
+| `TOMTOM_API_KEY`       | your key             | routing and place search; never in the repository  |
+| `DJANGO_SECRET_KEY`    | a long random string | required by Django                                 |
+| `DJANGO_ALLOWED_HOSTS` | `.vercel.app`        | the host names the API answers to                  |
+| `DJANGO_HTTPS`         | `true`               | tells browsers to keep using HTTPS                 |
+| `DJANGO_NUM_PROXIES`   | `1`                  | request limits count the real caller (decision 24) |
 
-To run the hosted setup on your own machine, at http://127.0.0.1:8010:
+### As one server
+
+The same code also runs as a single server on any host that runs a Python web
+process. Django then serves the built page itself (WhiteNoise), so nothing but
+the two commands below is needed. `build.sh` installs the backend, builds the
+page and compresses it; `backend/gunicorn.conf.py` sets one process with eight
+threads. This is how the production build was tested before hosting it. To run
+it on your own machine, at http://127.0.0.1:8010:
 
 ```bash
-npm ci --prefix frontend && npm run build --prefix frontend
+./build.sh
 cd backend
 DJANGO_DEBUG=false DJANGO_ALLOWED_HOSTS=127.0.0.1 gunicorn --bind 127.0.0.1:8010 config.wsgi:application
 ```
@@ -174,7 +179,7 @@ npm run lint && npm run format:check && npm run typecheck && npm test && npm run
 backend/
   config/     Django settings and root URLs
   gunicorn.conf.py
-              how the hosted server runs
+              how the app runs as one server
   planner/    the API app
     domain/   the rules, as pure Python with no Django or network:
               risk levels, route risk, recommendation, route geometry,
@@ -204,8 +209,9 @@ frontend/
                    checkpoint table, legend, hour slider and map
   src/App.tsx      the page: which route and checkpoint are in view
                    Tests sit beside the files they cover (*.test.ts, *.test.tsx).
-build.sh, render.yaml
-              the hosted build and the description of the hosted service
+vercel.json   the hosted project: which folder is the page, which is the API,
+              and the headers the page is sent
+build.sh      the build for running the app as one server
 ```
 
 ## Assumptions and decisions
@@ -384,17 +390,26 @@ predictable and testable.
 
 ### Hosting
 
-25. **One service.** The page and the API are served together. A second
-    service for the page would add cross-origin rules and a second thing to
-    keep running, for no gain at this size.
-26. **One process, eight threads.** Stored forecasts, stored routes and the
-    counts behind the request limits live in the server's memory, so a second
-    process would not see them. The work is mostly waiting for the routing and
-    weather services, which threads handle well.
+25. **One address, two parts.** On Vercel the page's files come from its CDN
+    and only requests under `/api/` reach Django. Both sit on one address, so
+    there are no cross-origin rules to keep. The app can also serve the page
+    itself, so it still runs as a single server anywhere else.
+26. **Memory belongs to one running copy.** Stored forecasts, stored routes
+    and the counts behind the request limits live in the API's memory. Vercel
+    keeps a copy of the API running between requests and lets it answer
+    several at once, so a repeated trip is normally answered from memory. It
+    may also start a second copy when busy, or a fresh one after a quiet
+    spell, and each starts empty. Nothing breaks when that happens: a miss
+    costs one more routing or weather call, and the request limits count per
+    copy. A shared store such as Redis would remove this, at the price of one
+    more service to run; for an app of this size it was left out. Run as one
+    server, the app uses one process with eight threads for the same reason.
 27. **What the browser may load.** A content security policy limits the page
-    to its own files and the map tile host, with no inline scripts. The
-    TomTom key stays on the server: it is never sent to the browser, and it is
-    kept out of error messages and logs.
+    to its own files and the map tile host, with no inline scripts. Django
+    sends it with every answer; on Vercel the page does not pass through
+    Django, so `vercel.json` repeats it, and a test fails if the two differ.
+    The TomTom key stays on the server: it is never sent to the browser, and
+    it is kept out of error messages and logs.
 28. **Health check.** `GET /api/health/` is answered before the request's host
     name is checked, so the host's own probe works whatever address it uses.
 
@@ -406,9 +421,10 @@ predictable and testable.
 - Very long trips are slow to plan. Los Angeles to New York took 18 to 32
   seconds, most of it TomTom finding the alternatives, against 1 to 5 seconds
   for trips under 1,000 miles.
-- The free hosting plan puts the service to sleep after 15 minutes without
-  visitors. The next visit wakes it, which takes about a minute; after that it
-  answers at normal speed. Sleeping also empties the stored forecasts.
+- On the hosted app the API's stored forecasts, stored routes and request
+  counts are per running copy and are lost when Vercel replaces the copy
+  (decision 26). After a quiet spell the first request also waits for a new
+  copy to start.
 - Open-Meteo's limits count per calling address, and a hosted app shares its
   outgoing addresses with other apps on the same host. If one of them has used
   the allowance, the app reports that the weather service is busy.

@@ -4,8 +4,9 @@ The API is stateless: it has no database, sessions or user accounts, so the
 matching Django apps and middleware are left out. Configuration comes from
 environment variables; see ``.env.example``.
 
-When hosted, this one service also serves the built page (``frontend/dist``),
-so the page and the API share an address and need no cross-origin setup.
+The page and the API always share one address, so no cross-origin setup is
+needed. On Vercel the page is served for the app (``vercel.json``); run as one
+server, this app serves the built page itself (``frontend/dist``).
 """
 
 import os
@@ -43,9 +44,6 @@ if not SECRET_KEY:
     )
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1" if DEBUG else "")
-# Render tells each service its own public host name.
-if render_host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
-    ALLOWED_HOSTS.append(render_host)
 
 INSTALLED_APPS = [
     "rest_framework",
@@ -123,6 +121,7 @@ WHITENOISE_IMMUTABLE_FILE_TEST = is_hashed_asset
 
 # What the page may load and where it may connect. The map draws its tiles,
 # fonts and icons from one outside host; everything else is the app's own.
+# vercel.json repeats these headers for the page; a test keeps the two the same.
 MAP_TILES_ORIGIN = "https://tiles.openfreemap.org"
 SECURE_CSP = {
     "default-src": [CSP.SELF],

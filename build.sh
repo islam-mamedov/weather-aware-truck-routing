@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds everything the hosted service needs: the API's packages and the page.
-# Run from the repository root. The host runs it on every deploy (render.yaml).
+# Builds everything needed to run the app as one server: the API's packages and
+# the page. Run from the repository root. Vercel does not use this (vercel.json).
 set -euo pipefail
 
 pip install -r backend/requirements.txt
