@@ -10,6 +10,7 @@ server, this app serves the built page itself (``frontend/dist``).
 """
 
 import os
+import secrets
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -35,13 +36,18 @@ def env_count(name: str) -> int | None:
     return int(value)
 
 
+def env_secret(name: str) -> str:
+    """Read a secret; when the variable is unset or empty, make a fresh random one."""
+    return os.environ.get(name, "").strip() or secrets.token_urlsafe(50)
+
+
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
-if not SECRET_KEY:
-    raise ImproperlyConfigured(
-        "DJANGO_SECRET_KEY is not set. Copy backend/.env.example to backend/.env for local work."
-    )
+# Django needs a key, but this app signs nothing: it has no sessions, cookies
+# or tokens. So the key only has to exist and be impossible to guess, and one
+# made fresh at each start is as good as a stored one. A host's build step can
+# also load these settings before any variable is set, which must not fail.
+SECRET_KEY = env_secret("DJANGO_SECRET_KEY")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1" if DEBUG else "")
 

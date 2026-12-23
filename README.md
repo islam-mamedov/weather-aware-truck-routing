@@ -83,13 +83,15 @@ is needed. Every push to `main` deploys again.
 To deploy a copy: import the repository in Vercel, add these variables, and
 deploy.
 
-| Variable               | Value                | Purpose                                            |
-| ---------------------- | -------------------- | -------------------------------------------------- |
-| `TOMTOM_API_KEY`       | your key             | routing and place search; never in the repository  |
-| `DJANGO_SECRET_KEY`    | a long random string | required by Django                                 |
-| `DJANGO_ALLOWED_HOSTS` | `.vercel.app`        | the host names the API answers to                  |
-| `DJANGO_HTTPS`         | `true`               | tells browsers to keep using HTTPS                 |
-| `DJANGO_NUM_PROXIES`   | `1`                  | request limits count the real caller (decision 24) |
+| Variable               | Value         | Purpose                                            |
+| ---------------------- | ------------- | -------------------------------------------------- |
+| `TOMTOM_API_KEY`       | your key      | routing and place search; never in the repository  |
+| `DJANGO_ALLOWED_HOSTS` | `.vercel.app` | the host names the API answers to                  |
+| `DJANGO_HTTPS`         | `true`        | tells browsers to keep using HTTPS                 |
+| `DJANGO_NUM_PROXIES`   | `1`           | request limits count the real caller (decision 24) |
+
+`DJANGO_SECRET_KEY` is optional. The app signs nothing (no sessions, cookies
+or tokens), so without one it makes a random key at each start.
 
 ### As one server
 
