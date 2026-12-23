@@ -4,7 +4,7 @@ A React + Django web app that helps a truck driver choose the safest of three
 routes, based on the weather forecast at the time the truck reaches each point,
 the load weight, and the travel time.
 
-- **Hosted app:** _link added after the first deploy_
+- **Hosted app:** https://weather-aware-truck-routing-umber-six.vercel.app
 - **Walkthrough video:** _link added when recorded_
 
 ## What it does
@@ -426,7 +426,7 @@ predictable and testable.
 - On the hosted app the API's stored forecasts, stored routes and request
   counts are per running copy and are lost when Vercel replaces the copy
   (decision 26). After a quiet spell the first request also waits for a new
-  copy to start.
+  copy to start, which took about 4 seconds when measured.
 - Open-Meteo's limits count per calling address, and a hosted app shares its
   outgoing addresses with other apps on the same host. If one of them has used
   the allowance, the app reports that the weather service is busy.
